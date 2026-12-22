@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Editor Foto AI, Kuas Pulih, Crop & Bingkai</title>
+  <title>Editor Foto AI, Deteksi Wajah, Crop & Bingkai</title>
   <style>
     :root {
       --bg-dark: #0f172a;
@@ -53,10 +53,9 @@
       gap: 8px;
     }
 
-    /* Bar Teks Berjalan (Responsif di HP Android & Laptop) */
     .marquee-bar {
       width: 100%;
-      background: linear-gradient(90deg, #1e3a8a, #3b82f6, #1e3a8a);
+      background: #1d4ed8;
       color: #ffffff;
       overflow: hidden;
       white-space: nowrap;
@@ -66,22 +65,19 @@
       font-weight: 600;
       position: relative;
       z-index: 10;
+      transition: background-color 0.2s, color 0.2s;
     }
 
     .marquee-track {
       display: inline-block;
       padding-left: 100%;
       will-change: transform;
-      animation: runningTextAnim 30s linear infinite;
+      animation: runningTextAnim 18s linear infinite;
     }
 
     @keyframes runningTextAnim {
-      0% {
-        transform: translate3d(0, 0, 0);
-      }
-      100% {
-        transform: translate3d(-100%, 0, 0);
-      }
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-100%, 0, 0); }
     }
 
     button, .btn-upload {
@@ -142,13 +138,24 @@
     }
 
     .sidebar {
-      width: 380px;
+      width: 385px;
       background-color: var(--bg-panel);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       overflow-y: auto;
       max-height: calc(100vh - 95px);
+    }
+
+    .face-status-bar {
+      background-color: #0f172a;
+      padding: 8px 14px;
+      font-size: 0.78rem;
+      color: #38bdf8;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
     .tabs {
@@ -341,6 +348,26 @@
       border: 2px solid white;
     }
 
+    .color-picker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: #0f172a;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+    }
+
+    .color-picker-row input[type="color"] {
+      width: 34px;
+      height: 26px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
     @media (max-width: 768px) {
       .workspace {
         flex-direction: column-reverse;
@@ -360,7 +387,7 @@
 <body>
 
   <header>
-    <h1>✨ Studio Foto AI, Crop & Kuas</h1>
+    <h1>✨ Studio Foto AI, Face Detect & Crop</h1>
     <div class="header-actions">
       <label class="btn-upload">
         📁 Buka Foto
@@ -371,15 +398,19 @@
     </div>
   </header>
 
-  <!-- Teks Berjalan (Running Text) -->
-  <div class="marquee-bar">
+  <div id="marqueeBar" class="marquee-bar">
     <div id="marqueeContent" class="marquee-track">
-      ✨  Selamat Datang di Studio Foto AI  ✨ Aplikasi ini Dikembangkan Oleh AmandaStudio - Bekasi ✨
+      ✨ Selamat Datang di Studio Foto AI! Otomatis deteksi wajah, potong (crop) bebas & pas foto, cerah glowing, ganti background, transformasi tua, efek lucu & horor, stiker dan bingkai estetik! ✨
     </div>
   </div>
 
   <div class="workspace">
     <div class="sidebar">
+      <div class="face-status-bar">
+        <span id="faceStatusText">👤 Wajah: Menunggu foto...</span>
+        <button class="btn-secondary" style="padding: 3px 8px; font-size: 0.72rem;" onclick="detectFaceAuto(true)">🔍 Scan Wajah</button>
+      </div>
+
       <div class="tabs">
         <button class="tab-btn active" onclick="switchTab('cerah', this)"><span>☀️</span>Cerah</button>
         <button class="tab-btn" onclick="switchTab('bg', this)"><span>🖼️</span>BG</button>
@@ -389,14 +420,24 @@
         <button class="tab-btn" onclick="switchTab('frame', this)"><span>🖼️</span>Frame</button>
       </div>
 
-      <!-- TAB 1: CERAH, POTONG (CROP) & ROTASI FOTO -->
+      <!-- TAB 1: CERAH, POTONG (CROP) BEBAS/RASIO & ROTASI -->
       <div id="tab-cerah" class="tab-content active">
         <div class="preset-grid" style="margin-bottom: 12px;">
           <button class="preset-btn" onclick="applyBrightPreset('glowing')">✨ Wajah Glowing</button>
           <button class="preset-btn" onclick="applyBrightPreset('hd')">☀️ Cerah HD</button>
         </div>
 
-        <div class="section-title">Potong Rasio (Crop)</div>
+        <div class="section-title">✂️ Potong Foto (Crop Bebas & Rasio)</div>
+        <button id="btnToggleCrop" class="preset-btn" style="width: 100%; margin-bottom: 8px;" onclick="toggleInteractiveCrop()">✂️ Mode Potong Bebas (Geser Kotak)</button>
+        
+        <div id="cropActionBox" style="display: none; margin-bottom: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #38bdf8;">
+          <p class="hint-text" style="margin-top: 0; margin-bottom: 8px; color: #e2e8f0;">Geser tengah kotak untuk memindahkan area potong, atau tarik sudut kanan bawah untuk mengubah ukuran.</p>
+          <div class="preset-grid">
+            <button class="btn-success" style="justify-content: center;" onclick="applyInteractiveCrop()">✅ Terapkan Potong</button>
+            <button class="btn-danger" style="justify-content: center;" onclick="cancelInteractiveCrop()">✖️ Batal</button>
+          </div>
+        </div>
+
         <div class="quad-grid" style="margin-bottom: 12px;">
           <button class="preset-btn" onclick="cropAspectRatio(1, 1)">1:1 Persegi</button>
           <button class="preset-btn" onclick="cropAspectRatio(3, 4)">3:4 Pas Foto</button>
@@ -510,7 +551,7 @@
       <div id="tab-efek" class="tab-content">
         <button class="preset-btn" style="width: 100%; margin-bottom: 10px;" onclick="setCreativeEffect('normal')">🚫 Normal (Tanpa Efek)</button>
 
-        <div class="section-title">😂 Efek Lucu & Unik</div>
+        <div class="section-title">😂 Efek Lucu & Unik (Fokus Wajah)</div>
         <div class="preset-grid">
           <button class="preset-btn" onclick="setCreativeEffect('bighead')">👽 Kepala Besar</button>
           <button class="preset-btn" onclick="setCreativeEffect('pinch')">🤏 Muka Ciut</button>
@@ -537,32 +578,30 @@
 
       <!-- TAB 5: STIKER & TEKS -->
       <div id="tab-stiker" class="tab-content">
-        <p class="hint-text" style="margin-bottom: 10px;">
-          Klik stiker atau tambahkan teks, lalu <b>geser langsung di atas foto</b>. Gunakan kontrol di bawah untuk memutar atau membalik stiker.
-        </p>
+        <button style="width: 100%; justify-content: center; margin-bottom: 10px;" onclick="snapStickerToFace()">🎯 Otomatis Pasang ke Wajah Terdeteksi</button>
 
         <div class="section-title">😎 Kacamata & Topi Lucu</div>
         <div class="sticker-grid">
-          <button class="sticker-btn" onclick="addSticker('🕶️')">🕶️</button>
-          <button class="sticker-btn" onclick="addSticker('👓')">👓</button>
-          <button class="sticker-btn" onclick="addSticker('🥸')">🥸</button>
-          <button class="sticker-btn" onclick="addSticker('🤠')">🤠</button>
-          <button class="sticker-btn" onclick="addSticker('👑')">👑</button>
-          <button class="sticker-btn" onclick="addSticker('🎀')">🎀</button>
-          <button class="sticker-btn" onclick="addSticker('🤡')">🤡</button>
-          <button class="sticker-btn" onclick="addSticker('🥳')">🥳</button>
+          <button class="sticker-btn" onclick="addSticker('🕶️', 'eyes')">🕶️</button>
+          <button class="sticker-btn" onclick="addSticker('👓', 'eyes')">👓</button>
+          <button class="sticker-btn" onclick="addSticker('🥸', 'face')">🥸</button>
+          <button class="sticker-btn" onclick="addSticker('🤠', 'hat')">🤠</button>
+          <button class="sticker-btn" onclick="addSticker('👑', 'hat')">👑</button>
+          <button class="sticker-btn" onclick="addSticker('🎀', 'hat')">🎀</button>
+          <button class="sticker-btn" onclick="addSticker('🤡', 'face')">🤡</button>
+          <button class="sticker-btn" onclick="addSticker('🥳', 'face')">🥳</button>
         </div>
 
         <div class="section-title">👻 Topeng & Ornamen Horor</div>
         <div class="sticker-grid">
-          <button class="sticker-btn" onclick="addSticker('👺')">👺</button>
-          <button class="sticker-btn" onclick="addSticker('👹')">👹</button>
-          <button class="sticker-btn" onclick="addSticker('💀')">💀</button>
-          <button class="sticker-btn" onclick="addSticker('👻')">👻</button>
-          <button class="sticker-btn" onclick="addSticker('🎃')">🎃</button>
-          <button class="sticker-btn" onclick="addSticker('🧛')">🧛</button>
-          <button class="sticker-btn" onclick="addSticker('🕷️')">🕷️</button>
-          <button class="sticker-btn" onclick="addSticker('🩸')">🩸</button>
+          <button class="sticker-btn" onclick="addSticker('👺', 'face')">👺</button>
+          <button class="sticker-btn" onclick="addSticker('👹', 'face')">👹</button>
+          <button class="sticker-btn" onclick="addSticker('💀', 'face')">💀</button>
+          <button class="sticker-btn" onclick="addSticker('👻', 'face')">👻</button>
+          <button class="sticker-btn" onclick="addSticker('🎃', 'face')">🎃</button>
+          <button class="sticker-btn" onclick="addSticker('🧛', 'face')">🧛</button>
+          <button class="sticker-btn" onclick="addSticker('🕷️', 'face')">🕷️</button>
+          <button class="sticker-btn" onclick="addSticker('🩸', 'face')">🩸</button>
         </div>
 
         <div class="section-title">✨ Tambah Tulisan di Foto</div>
@@ -577,7 +616,7 @@
         <div class="section-title">Atur Stiker / Teks Terpilih</div>
         <div class="control-group">
           <label>Ukuran <span id="val-itemSize">60px</span></label>
-          <input type="range" id="itemSize" min="20" max="220" value="60" oninput="resizeSelectedOverlay(this.value)">
+          <input type="range" id="itemSize" min="20" max="240" value="60" oninput="resizeSelectedOverlay(this.value)">
         </div>
         <div class="control-group">
           <label>Sudut Putar (Rotasi) <span id="val-itemRotate">0°</span></label>
@@ -590,13 +629,9 @@
         </div>
       </div>
 
-      <!-- TAB 6: BINGKAI FOTO & TEKS BERJALAN -->
+      <!-- TAB 6: BINGKAI FOTO & PENGATUR TEKS BERJALAN -->
       <div id="tab-frame" class="tab-content">
-        <p class="hint-text" style="margin-bottom: 12px;">
-          Pilih tema bingkai foto di bawah ini untuk mempercantik hasil akhir.
-        </p>
-
-        <button class="preset-btn" style="width: 100%; margin-bottom: 12px;" onclick="setFrameType('none')">🚫 Tanpa Bingkai</button>
+        <button class="preset-btn" style="width: 100%; margin-bottom: 10px;" onclick="setFrameType('none')">🚫 Tanpa Bingkai</button>
 
         <div class="section-title">Koleksi Bingkai Foto</div>
         <div class="preset-grid">
@@ -608,14 +643,31 @@
           <button class="preset-btn" onclick="setFrameType('cinema')">🎞️ Klise Film</button>
         </div>
 
-        <div class="section-title">Pengaturan Teks</div>
-        <div class="control-group">
+        <div class="control-group" style="margin-top: 10px;">
           <label>Teks Bawah Polaroid</label>
           <input type="text" id="polaroidCaption" value="Kenangan Indah ✨" oninput="render()">
         </div>
+
+        <div class="section-title">📢 Pengatur Teks Berjalan Atas</div>
         <div class="control-group">
-          <label>Ubah Teks Berjalan Atas</label>
-          <input type="text" id="marqueeInput" value="✨ Selamat Datang di Studio Foto AI & Efek Kreatif! Edit foto cerah glowing, ganti background pas foto, transformasi wajah muda ke tua, efek lucu & horor, serta stiker dan bingkai estetik dalam satu aplikasi! ✨" oninput="updateMarqueeText(this.value)">
+          <label>Isi Kalimat Teks Berjalan</label>
+          <input type="text" id="marqueeInput" value="✨ Selamat Datang di Studio Foto AI! Otomatis deteksi wajah, potong (crop) bebas & pas foto, cerah glowing, ganti background, transformasi tua, efek lucu & horor, stiker dan bingkai estetik! ✨" oninput="updateMarqueeStyle()">
+        </div>
+
+        <div class="color-picker-row">
+          <span>Warna Latar Belakang (BG)</span>
+          <input type="color" id="marqueeBgColor" value="#1d4ed8" oninput="updateMarqueeStyle()">
+        </div>
+
+        <div class="color-picker-row">
+          <span>Warna Huruf Teks</span>
+          <input type="color" id="marqueeTextColor" value="#ffffff" oninput="updateMarqueeStyle()">
+        </div>
+
+        <div class="control-group" style="margin-top: 10px;">
+          <label>Durasi / Kecepatan <span id="val-marqueeSpeed">18 detik (Sedang)</span></label>
+          <input type="range" id="marqueeSpeed" min="6" max="35" value="18" oninput="updateMarqueeStyle()">
+          <p class="hint-text">Geser ke kiri (angka kecil) untuk gerak lebih cepat, atau ke kanan untuk lebih lambat.</p>
         </div>
       </div>
     </div>
@@ -646,6 +698,32 @@
     let bgHistory = [];
     const MAX_BG_HISTORY = 15;
 
+    // Koordinat wajah hasil deteksi otomatis
+    let detectedFace = {
+      found: false,
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      cx: 0,
+      cy: 0
+    };
+    let showFaceBoxTimer = null;
+    let showFaceBox = false;
+
+    // State untuk Crop Bebas (Interactive Crop Box)
+    let cropMode = {
+      active: false,
+      x: 50,
+      y: 50,
+      w: 200,
+      h: 200,
+      dragging: false,
+      resizing: false,
+      startX: 0,
+      startY: 0
+    };
+
     let state = {
       bgType: 'none',
       bgColor: '#2563eb',
@@ -665,80 +743,191 @@
     let dragOffsetY = 0;
     let activeTab = 'cerah';
 
-    function updateMarqueeText(val) {
-      const el = document.getElementById('marqueeContent');
-      if (el) el.innerText = val || '✨ Studio Foto AI & Efek Kreatif ✨';
+    function updateMarqueeStyle() {
+      const bar = document.getElementById('marqueeBar');
+      const track = document.getElementById('marqueeContent');
+      const textVal = document.getElementById('marqueeInput').value;
+      const bgCol = document.getElementById('marqueeBgColor').value;
+      const txtCol = document.getElementById('marqueeTextColor').value;
+      const speedVal = parseInt(document.getElementById('marqueeSpeed').value);
+
+      if (track) {
+        track.innerText = textVal || '✨ Studio Foto AI & Efek Kreatif ✨';
+        track.style.animationDuration = speedVal + 's';
+      }
+      if (bar) {
+        bar.style.background = bgCol;
+        bar.style.color = txtCol;
+      }
+
+      let labelSpeed = 'Sedang';
+      if (speedVal <= 11) labelSpeed = 'Cepat';
+      else if (speedVal >= 25) labelSpeed = 'Lambat';
+      document.getElementById('val-marqueeSpeed').innerText = `${speedVal} detik (${labelSpeed})`;
     }
     document.getElementById('uploadPhoto').addEventListener('change', (e) => {
       if (e.target.files && e.target.files[0]) handleFileSelect(e.target.files[0]);
     });
 
-    function saveBgHistory() {
+    // Otomatis Deteksi Wajah (Menggunakan FaceDetector API + Fallback Pemindaian Pigmen Kulit)
+    async function detectFaceAuto(highlightBox = false) {
       if (!originalImg) return;
-      bgHistory.push({
-        work: workingCtx.getImageData(0, 0, workingCanvas.width, workingCanvas.height),
-        ref: referenceCtx.getImageData(0, 0, referenceCanvas.width, referenceCanvas.height)
-      });
-      if (bgHistory.length > MAX_BG_HISTORY) {
-        bgHistory.shift();
+      const w = workingCanvas.width;
+      const h = workingCanvas.height;
+      const statusEl = document.getElementById('faceStatusText');
+      statusEl.innerText = '🔍 Memindai wajah...';
+
+      let foundRect = null;
+
+      // 1. Coba FaceDetector API bawaan browser (Chrome / Edge / Android WebView)
+      if ('FaceDetector' in window) {
+        try {
+          const detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+          const faces = await detector.detect(referenceCanvas);
+          if (faces && faces.length > 0) {
+            const box = faces[0].boundingBox;
+            foundRect = { x: box.x, y: box.y, width: box.width, height: box.height };
+          }
+        } catch (err) {
+          // Lanjut ke metode analisis piksel
+        }
       }
-      updateUndoButton();
-    }
 
-    function updateUndoButton() {
-      const btn = document.getElementById('btnUndoBg');
-      if (!btn) return;
-      btn.innerText = `↩️ Undo (${bgHistory.length})`;
-      btn.disabled = bgHistory.length === 0;
-    }
+      // 2. Fallback Cerdas: Pemindaian area pigmen kulit di bagian tengah-atas foto
+      if (!foundRect) {
+        const imgData = referenceCtx.getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = 0, maxY = 0, count = 0;
+        const startY = Math.floor(h * 0.08);
+        const endY = Math.floor(h * 0.72);
+        const startX = Math.floor(w * 0.15);
+        const endX = Math.floor(w * 0.85);
 
-    function undoRemoveBg() {
-      if (bgHistory.length === 0) return;
-      const prev = bgHistory.pop();
-      if (prev.work.width !== workingCanvas.width || prev.work.height !== workingCanvas.height) {
-        canvas.width = prev.work.width;
-        canvas.height = prev.work.height;
-        workingCanvas.width = prev.work.width;
-        workingCanvas.height = prev.work.height;
-        referenceCanvas.width = prev.ref.width;
-        referenceCanvas.height = prev.ref.height;
+        for (let y = startY; y < endY; y += 4) {
+          for (let x = startX; x < endX; x += 4) {
+            const idx = (y * w + x) * 4;
+            const r = imgData[idx];
+            const g = imgData[idx + 1];
+            const b = imgData[idx + 2];
+
+            // Deteksi rentang warna kulit manusia di berbagai pencahayaan
+            const isSkin = (r > 85 && g > 40 && b > 20 &&
+              r > g && r > b &&
+              Math.abs(r - g) > 12 &&
+              (Math.max(r, g, b) - Math.min(r, g, b)) > 15);
+
+            if (isSkin) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              count++;
+            }
+          }
+        }
+
+        if (count > 45 && (maxX - minX) > 30 && (maxY - minY) > 30) {
+          const boxW = Math.min(w * 0.65, (maxX - minX) * 0.85);
+          const boxH = Math.min(h * 0.65, boxW * 1.2);
+          const centerX = (minX + maxX) / 2;
+          const centerY = minY + boxH * 0.48;
+          foundRect = {
+            x: Math.max(0, centerX - boxW / 2),
+            y: Math.max(0, centerY - boxH / 2),
+            width: boxW,
+            height: boxH
+          };
+        }
       }
-      workingCtx.putImageData(prev.work, 0, 0);
-      referenceCtx.putImageData(prev.ref, 0, 0);
-      updateUndoButton();
-      render();
-    }
 
-    function restoreOriginalBg() {
-      if (!originalImg) return;
-      saveBgHistory();
-      workingCtx.clearRect(0, 0, workingCanvas.width, workingCanvas.height);
-      workingCtx.drawImage(referenceCanvas, 0, 0);
-      render();
-    }
-
-    function cropAspectRatio(ratioW, ratioH) {
-      if (!originalImg) return;
-      saveBgHistory();
-
-      const curW = workingCanvas.width;
-      const curH = workingCanvas.height;
-      const targetRatio = ratioW / ratioH;
-      const currentRatio = curW / curH;
-
-      let cropW = curW;
-      let cropH = curH;
-      let offsetX = 0;
-      let offsetY = 0;
-
-      if (currentRatio > targetRatio) {
-        cropW = Math.round(curH * targetRatio);
-        offsetX = Math.round((curW - cropW) / 2);
+      if (foundRect) {
+        detectedFace = {
+          found: true,
+          x: foundRect.x,
+          y: foundRect.y,
+          width: foundRect.width,
+          height: foundRect.height,
+          cx: foundRect.x + foundRect.width / 2,
+          cy: foundRect.y + foundRect.height / 2
+        };
+        statusEl.innerText = '✅ Wajah Terdeteksi Otomatis';
       } else {
-        cropH = Math.round(curW / targetRatio);
-        offsetY = Math.round((curH - cropH) / 2);
+        detectedFace = {
+          found: false,
+          x: w * 0.25,
+          y: h * 0.2,
+          width: w * 0.5,
+          height: h * 0.5,
+          cx: w / 2,
+          cy: h * 0.42
+        };
+        statusEl.innerText = '👤 Wajah: Fokus Tengah Otomatis';
       }
 
+      if (highlightBox) {
+        showFaceBox = true;
+        clearTimeout(showFaceBoxTimer);
+        showFaceBoxTimer = setTimeout(() => {
+          showFaceBox = false;
+          render();
+        }, 2200);
+      }
+      render();
+    }
+
+    // Toggle Mode Potong Bebas (Interactive Crop Box)
+    function toggleInteractiveCrop() {
+      if (!originalImg) {
+        alert('Silakan pilih foto terlebih dahulu!');
+        return;
+      }
+      cropMode.active = !cropMode.active;
+      const btn = document.getElementById('btnToggleCrop');
+      const box = document.getElementById('cropActionBox');
+
+      if (cropMode.active) {
+        btn.classList.add('active-mode');
+        box.style.display = 'block';
+        const w = workingCanvas.width;
+        const h = workingCanvas.height;
+        // Jika wajah terdeteksi, posisikan kotak crop awal di sekitar wajah
+        if (detectedFace.found) {
+          cropMode.w = Math.min(w * 0.85, Math.max(160, detectedFace.width * 1.9));
+          cropMode.h = Math.min(h * 0.85, Math.max(180, detectedFace.height * 2.1));
+          cropMode.x = Math.max(10, Math.min(w - cropMode.w - 10, detectedFace.cx - cropMode.w / 2));
+          cropMode.y = Math.max(10, Math.min(h - cropMode.h - 10, detectedFace.cy - cropMode.h / 2));
+        } else {
+          cropMode.w = Math.round(w * 0.7);
+          cropMode.h = Math.round(h * 0.7);
+          cropMode.x = Math.round((w - cropMode.w) / 2);
+          cropMode.y = Math.round((h - cropMode.h) / 2);
+        }
+      } else {
+        btn.classList.remove('active-mode');
+        box.style.display = 'none';
+      }
+      render();
+    }
+
+    function cancelInteractiveCrop() {
+      cropMode.active = false;
+      document.getElementById('btnToggleCrop').classList.remove('active-mode');
+      document.getElementById('cropActionBox').style.display = 'none';
+      render();
+    }
+
+    function applyInteractiveCrop() {
+      if (!cropMode.active || !originalImg) return;
+      const cx = Math.max(0, Math.round(cropMode.x));
+      const cy = Math.max(0, Math.round(cropMode.y));
+      const cw = Math.max(40, Math.min(workingCanvas.width - cx, Math.round(cropMode.w)));
+      const ch = Math.max(40, Math.min(workingCanvas.height - cy, Math.round(cropMode.h)));
+
+      executeCrop(cx, cy, cw, ch);
+      cancelInteractiveCrop();
+    }
+
+    function executeCrop(offsetX, offsetY, cropW, cropH) {
+      saveBgHistory();
       const workCrop = workingCtx.getImageData(offsetX, offsetY, cropW, cropH);
       const refCrop = referenceCtx.getImageData(offsetX, offsetY, cropW, cropH);
 
@@ -757,472 +946,35 @@
         item.y = Math.max(20, Math.min(cropH - 20, item.y - offsetY));
       });
 
-      render();
+      detectFaceAuto(false);
     }
 
-    function rotatePhoto(deg) {
+    // Potong Rasio Instan (Berpusat pada Wajah jika terdeteksi)
+    function cropAspectRatio(ratioW, ratioH) {
       if (!originalImg) return;
-      saveBgHistory();
-      const oldW = workingCanvas.width;
-      const oldH = workingCanvas.height;
+      cancelInteractiveCrop();
 
-      const tempW = document.createElement('canvas');
-      tempW.width = oldW;
-      tempW.height = oldH;
-      tempW.getContext('2d').drawImage(workingCanvas, 0, 0);
+      const curW = workingCanvas.width;
+      const curH = workingCanvas.height;
+      const targetRatio = ratioW / ratioH;
+      const currentRatio = curW / curH;
 
-      const tempR = document.createElement('canvas');
-      tempR.width = oldW;
-      tempR.height = oldH;
-      tempR.getContext('2d').drawImage(referenceCanvas, 0, 0);
+      let cropW = curW;
+      let cropH = curH;
+      let offsetX = 0;
+      let offsetY = 0;
 
-      workingCanvas.width = oldH;
-      workingCanvas.height = oldW;
-      referenceCanvas.width = oldH;
-      referenceCanvas.height = oldW;
-      canvas.width = oldH;
-      canvas.height = oldW;
-
-      [
-        [workingCtx, tempW],
-        [referenceCtx, tempR]
-      ].forEach(([context, srcCan]) => {
-        context.save();
-        context.translate(oldH / 2, oldW / 2);
-        context.rotate((deg * Math.PI) / 180);
-        context.drawImage(srcCan, -oldW / 2, -oldH / 2);
-        context.restore();
-      });
-
-      render();
-    }
-
-    function flipPhotoH() {
-      if (!originalImg) return;
-      saveBgHistory();
-      const w = workingCanvas.width;
-      const h = workingCanvas.height;
-
-      const tempW = document.createElement('canvas');
-      tempW.width = w;
-      tempW.height = h;
-      tempW.getContext('2d').drawImage(workingCanvas, 0, 0);
-
-      const tempR = document.createElement('canvas');
-      tempR.width = w;
-      tempR.height = h;
-      tempR.getContext('2d').drawImage(referenceCanvas, 0, 0);
-
-      [
-        [workingCtx, tempW],
-        [referenceCtx, tempR]
-      ].forEach(([context, srcCan]) => {
-        context.clearRect(0, 0, w, h);
-        context.save();
-        context.translate(w, 0);
-        context.scale(-1, 1);
-        context.drawImage(srcCan, 0, 0);
-        context.restore();
-      });
-
-      render();
-    }
-
-    function handleFileSelect(file) {
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(event) {
-        const img = new Image();
-        img.onload = function() {
-          const maxDim = 900;
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-
-          canvas.width = w;
-          canvas.height = h;
-          workingCanvas.width = w;
-          workingCanvas.height = h;
-          referenceCanvas.width = w;
-          referenceCanvas.height = h;
-
-          originalImg = img;
-          workingCtx.clearRect(0, 0, w, h);
-          workingCtx.drawImage(originalImg, 0, 0, w, h);
-          referenceCtx.clearRect(0, 0, w, h);
-          referenceCtx.drawImage(originalImg, 0, 0, w, h);
-
-          bgHistory = [];
-          updateUndoButton();
-
-          document.getElementById('placeholder').style.display = 'none';
-          canvas.style.display = 'block';
-          resetAll(false);
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    document.getElementById('uploadBg').addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) {
-        const reader = new FileReader();
-        reader.onload = function(ev) {
-          const bgImg = new Image();
-          bgImg.onload = function() {
-            state.bgImage = bgImg;
-            state.bgType = 'image';
-            render();
-          };
-          bgImg.src = ev.target.result;
-        };
-        reader.readAsDataURL(e.target.files[0]);
-      }
-    });
-    function switchTab(tabId, btn) {
-      activeTab = tabId;
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-      document.getElementById('tab-' + tabId).classList.add('active');
-      btn.classList.add('active');
-      updateCanvasCursor();
-    }
-
-    function setBgToolMode(mode) {
-      state.bgToolMode = mode;
-      document.getElementById('btnModeMagic').classList.toggle('active-mode', mode === 'magic');
-      document.getElementById('btnModeBrush').classList.toggle('active-mode', mode === 'brush');
-      document.getElementById('btnModeRestore').classList.toggle('active-mode', mode === 'restore');
-
-      const isBrushOrRestore = mode === 'brush' || mode === 'restore';
-      document.getElementById('magicToleranceGroup').style.display = mode === 'magic' ? 'block' : 'none';
-      document.getElementById('brushSizeGroup').style.display = isBrushOrRestore ? 'block' : 'none';
-
-      if (mode === 'brush') {
-        document.getElementById('brushLabelText').innerHTML = `Ukuran Kuas Penghapus <span id="val-brushSize">${document.getElementById('brushSize').value}px</span>`;
-        document.getElementById('brushHintText').innerText = 'Usapkan kuas pada sisa pinggiran background untuk menghapusnya secara manual.';
-      } else if (mode === 'restore') {
-        document.getElementById('brushLabelText').innerHTML = `Ukuran Kuas Pemulih <span id="val-brushSize">${document.getElementById('brushSize').value}px</span>`;
-        document.getElementById('brushHintText').innerText = 'Usapkan kuas pada bagian foto yang terhapus untuk memulihkannya kembali.';
-      }
-      updateCanvasCursor();
-    }
-
-    function updateCanvasCursor() {
-      if (activeTab === 'bg') {
-        canvas.style.cursor = (state.bgToolMode === 'brush' || state.bgToolMode === 'restore') ? 'cell' : 'crosshair';
+      if (currentRatio > targetRatio) {
+        cropW = Math.round(curH * targetRatio);
+        const focusX = detectedFace.found ? detectedFace.cx : curW / 2;
+        offsetX = Math.max(0, Math.min(curW - cropW, Math.round(focusX - cropW / 2)));
       } else {
-        canvas.style.cursor = 'grab';
-      }
-    }
-
-    function setFrameType(type) {
-      state.frameType = type;
-      render();
-    }
-
-    function addSticker(emoji) {
-      if (!originalImg) {
-        alert('Silakan pilih foto terlebih dahulu!');
-        return;
-      }
-      overlays.push({
-        type: 'sticker',
-        content: emoji,
-        x: canvas.width / 2,
-        y: canvas.height / 2,
-        size: 85,
-        rotation: 0,
-        flipH: false,
-        color: '#ffffff'
-      });
-      selectedOverlayIndex = overlays.length - 1;
-      syncOverlaySliders();
-      render();
-    }
-
-    function addTextOverlay() {
-      if (!originalImg) {
-        alert('Silakan pilih foto terlebih dahulu!');
-        return;
-      }
-      const txt = document.getElementById('textInput').value.trim();
-      if (!txt) return;
-      const col = document.getElementById('textColor').value;
-
-      overlays.push({
-        type: 'text',
-        content: txt,
-        x: canvas.width / 2,
-        y: canvas.height * 0.85,
-        size: 42,
-        rotation: 0,
-        flipH: false,
-        color: col
-      });
-      selectedOverlayIndex = overlays.length - 1;
-      document.getElementById('textInput').value = '';
-      syncOverlaySliders();
-      render();
-    }
-
-    function syncOverlaySliders() {
-      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
-        const item = overlays[selectedOverlayIndex];
-        document.getElementById('itemSize').value = item.size;
-        document.getElementById('val-itemSize').innerText = item.size + 'px';
-        document.getElementById('itemRotate').value = item.rotation || 0;
-        document.getElementById('val-itemRotate').innerText = (item.rotation || 0) + '°';
-      }
-    }
-
-    function resizeSelectedOverlay(val) {
-      document.getElementById('val-itemSize').innerText = val + 'px';
-      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
-        overlays[selectedOverlayIndex].size = parseInt(val);
-        render();
-      }
-    }
-
-    function rotateSelectedOverlay(deg) {
-      document.getElementById('val-itemRotate').innerText = deg + '°';
-      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
-        overlays[selectedOverlayIndex].rotation = parseInt(deg);
-        render();
-      }
-    }
-
-    function flipSelectedOverlay() {
-      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
-        overlays[selectedOverlayIndex].flipH = !overlays[selectedOverlayIndex].flipH;
-        render();
-      }
-    }
-
-    function deleteSelectedOverlay() {
-      if (selectedOverlayIndex >= 0) {
-        overlays.splice(selectedOverlayIndex, 1);
-        selectedOverlayIndex = overlays.length - 1;
-        syncOverlaySliders();
-        render();
-      }
-    }
-
-    function clearAllOverlays() {
-      overlays = [];
-      selectedOverlayIndex = -1;
-      render();
-    }
-    function getPointerPos(e) {
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return {
-        x: (clientX - rect.left) * scaleX,
-        y: (clientY - rect.top) * scaleY
-      };
-    }
-
-    function applyBrushStroke(fromPos, toPos) {
-      const brushRadius = parseInt(document.getElementById('brushSize').value) / 2;
-
-      if (state.bgToolMode === 'brush') {
-        workingCtx.save();
-        workingCtx.globalCompositeOperation = 'destination-out';
-        workingCtx.lineCap = 'round';
-        workingCtx.lineJoin = 'round';
-        workingCtx.lineWidth = brushRadius * 2;
-
-        workingCtx.beginPath();
-        workingCtx.moveTo(fromPos.x, fromPos.y);
-        workingCtx.lineTo(toPos.x, toPos.y);
-        workingCtx.stroke();
-        workingCtx.restore();
-      } else if (state.bgToolMode === 'restore') {
-        const dist = Math.hypot(toPos.x - fromPos.x, toPos.y - fromPos.y);
-        const steps = Math.max(1, Math.ceil(dist / (brushRadius * 0.25)));
-
-        for (let i = 0; i <= steps; i++) {
-          const t = i / steps;
-          const cx = fromPos.x + (toPos.x - fromPos.x) * t;
-          const cy = fromPos.y + (toPos.y - fromPos.y) * t;
-
-          workingCtx.save();
-          workingCtx.beginPath();
-          workingCtx.arc(cx, cy, brushRadius, 0, Math.PI * 2);
-          workingCtx.clip();
-          workingCtx.drawImage(referenceCanvas, 0, 0);
-          workingCtx.restore();
-        }
-      }
-    }
-
-    function handlePointerDown(e) {
-      if (!originalImg) return;
-      const pos = getPointerPos(e);
-
-      if (activeTab === 'bg' && (state.bgToolMode === 'brush' || state.bgToolMode === 'restore')) {
-        e.preventDefault();
-        saveBgHistory();
-        isBrushingBg = true;
-        lastBrushPos = pos;
-        applyBrushStroke(pos, pos);
-        render();
-        return;
+        cropH = Math.round(curW / targetRatio);
+        const focusY = detectedFace.found ? detectedFace.cy : curH / 2;
+        offsetY = Math.max(0, Math.min(curH - cropH, Math.round(focusY - cropH / 2)));
       }
 
-      for (let i = overlays.length - 1; i >= 0; i--) {
-        const item = overlays[i];
-        const hitRadius = item.type === 'sticker' ? item.size * 0.65 : (item.content.length * item.size * 0.35);
-        if (Math.abs(pos.x - item.x) <= Math.max(40, hitRadius) && Math.abs(pos.y - item.y) <= item.size * 0.7) {
-          selectedOverlayIndex = i;
-          isDraggingOverlay = true;
-          dragOffsetX = pos.x - item.x;
-          dragOffsetY = pos.y - item.y;
-          syncOverlaySliders();
-          render();
-          return;
-        }
-      }
-
-      if (activeTab === 'bg' && state.bgToolMode === 'magic') {
-        const px = Math.floor(pos.x);
-        const py = Math.floor(pos.y);
-        if (px >= 0 && px < workingCanvas.width && py >= 0 && py < workingCanvas.height) {
-          const checkPixel = workingCtx.getImageData(px, py, 1, 1).data;
-          if (checkPixel[3] > 0) {
-            saveBgHistory();
-            floodFillTransparent(px, py);
-            render();
-          }
-        }
-      }
-    }
-
-    function handlePointerMove(e) {
-      if (isBrushingBg && lastBrushPos) {
-        e.preventDefault();
-        const pos = getPointerPos(e);
-        applyBrushStroke(lastBrushPos, pos);
-        lastBrushPos = pos;
-        render();
-        return;
-      }
-
-      if (!isDraggingOverlay || selectedOverlayIndex < 0) return;
-      e.preventDefault();
-      const pos = getPointerPos(e);
-      overlays[selectedOverlayIndex].x = pos.x - dragOffsetX;
-      overlays[selectedOverlayIndex].y = pos.y - dragOffsetY;
-      render();
-    }
-
-    function handlePointerUp() {
-      isDraggingOverlay = false;
-      isBrushingBg = false;
-      lastBrushPos = null;
-    }
-
-    canvas.addEventListener('mousedown', handlePointerDown);
-    canvas.addEventListener('mousemove', handlePointerMove);
-    window.addEventListener('mouseup', handlePointerUp);
-
-    canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
-    canvas.addEventListener('touchmove', handlePointerMove, { passive: false });
-    window.addEventListener('touchend', handlePointerUp);
-    function applyBrightPreset(type) {
-      if (type === 'glowing') {
-        document.getElementById('brightness').value = 118;
-        document.getElementById('contrast').value = 105;
-        document.getElementById('saturate').value = 112;
-        document.getElementById('glow').value = 45;
-      } else if (type === 'hd') {
-        document.getElementById('brightness').value = 115;
-        document.getElementById('contrast').value = 122;
-        document.getElementById('saturate').value = 125;
-        document.getElementById('glow').value = 10;
-      }
-      render();
-    }
-
-    function setBgType(type) {
-      state.bgType = type;
-      render();
-    }
-
-    function setBgColor(color) {
-      state.bgType = 'color';
-      state.bgColor = color;
-      render();
-    }
-
-    function setBgGradient(gradName) {
-      state.bgType = 'gradient';
-      state.bgGradient = gradName;
-      render();
-    }
-
-    function autoRemoveBg() {
-      if (!originalImg) return;
-      saveBgHistory();
-      const w = workingCanvas.width;
-      const h = workingCanvas.height;
-
-      floodFillTransparent(0, 0);
-      floodFillTransparent(w - 1, 0);
-      floodFillTransparent(0, h - 1);
-      floodFillTransparent(w - 1, h - 1);
-      render();
-    }
-
-    function floodFillTransparent(startX, startY) {
-      const w = workingCanvas.width;
-      const h = workingCanvas.height;
-      const imgData = workingCtx.getImageData(0, 0, w, h);
-      const data = imgData.data;
-      const tol = parseInt(document.getElementById('tolerance').value);
-
-      const startIdx = (startY * w + startX) * 4;
-      const targetR = data[startIdx];
-      const targetG = data[startIdx + 1];
-      const targetB = data[startIdx + 2];
-      if (data[startIdx + 3] === 0) return;
-
-      const visited = new Uint8Array(w * h);
-      const stack = [[startX, startY]];
-
-      while (stack.length > 0) {
-        const [cx, cy] = stack.pop();
-        const pos = cy * w + cx;
-        if (visited[pos]) continue;
-        visited[pos] = 1;
-
-        const idx = pos * 4;
-        const diff = Math.sqrt(
-          Math.pow(data[idx] - targetR, 2) +
-          Math.pow(data[idx + 1] - targetG, 2) +
-          Math.pow(data[idx + 2] - targetB, 2)
-        );
-
-        if (diff <= tol * 1.8) {
-          data[idx + 3] = 0;
-          if (cx > 0) stack.push([cx - 1, cy]);
-          if (cx < w - 1) stack.push([cx + 1, cy]);
-          if (cy > 0) stack.push([cx, cy - 1]);
-          if (cy < h - 1) stack.push([cx, cy + 1]);
-        }
-      }
-      workingCtx.putImageData(imgData, 0, 0);
+      executeCrop(offsetX, offsetY, cropW, cropH);
     }
     function setAgingPreset(val) {
       document.getElementById('aging').value = val;
@@ -1254,6 +1006,7 @@
 
       ctx.clearRect(0, 0, w, h);
 
+      // 1. Gambar Background Baru
       if (state.bgType === 'color') {
         ctx.fillStyle = state.bgColor;
         ctx.fillRect(0, 0, w, h);
@@ -1267,7 +1020,7 @@
           grad.addColorStop(0, '#38bdf8');
           grad.addColorStop(1, '#1d4ed8');
         } else if (state.bgGradient === 'studio') {
-          grad = ctx.createRadialGradient(w/2, h/2, 20, w/2, h/2, Math.max(w, h)/1.2);
+          grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, Math.max(w, h) / 1.2);
           grad.addColorStop(0, '#475569');
           grad.addColorStop(1, '#090d16');
         } else if (state.bgGradient === 'neon') {
@@ -1280,6 +1033,7 @@
         ctx.drawImage(state.bgImage, 0, 0, w, h);
       }
 
+      // 2. Siapkan Layer Subjek dengan Filter Warna
       const tempCanvas = document.createElement('canvas');
       tempCanvas.width = w;
       tempCanvas.height = h;
@@ -1324,22 +1078,24 @@
 
       ctx.drawImage(tempCanvas, 0, 0);
 
+      // 3. Overlay Vignette / Cahaya Estetik
       if (ef === 'zombie' || ef === 'ghost' || ef === 'bloodmoon') {
-        const vig = ctx.createRadialGradient(w/2, h/2, w*0.25, w/2, h/2, w*0.75);
+        const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.75);
         vig.addColorStop(0, 'rgba(0,0,0,0)');
         vig.addColorStop(1, ef === 'bloodmoon' ? 'rgba(120,0,0,0.65)' : 'rgba(0,0,0,0.75)');
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, w, h);
       } else if (ef === 'golden') {
-        const sun = ctx.createRadialGradient(w*0.2, h*0.2, 10, w*0.2, h*0.2, w*0.8);
+        const sun = ctx.createRadialGradient(w * 0.2, h * 0.2, 10, w * 0.2, h * 0.2, w * 0.8);
         sun.addColorStop(0, 'rgba(255, 200, 80, 0.45)');
         sun.addColorStop(1, 'rgba(255, 140, 0, 0)');
         ctx.fillStyle = sun;
         ctx.fillRect(0, 0, w, h);
       }
-
+      // 4. Gambar Bingkai Foto (Frame)
       drawPhotoFrame(ctx, w, h, state.frameType);
 
+      // 5. Gambar Lapisan Stiker & Teks
       overlays.forEach((item, index) => {
         ctx.save();
         ctx.translate(item.x, item.y);
@@ -1375,8 +1131,56 @@
         }
         ctx.restore();
       });
-    }
 
+      // 6. Tampilkan Kotak Scan Deteksi Wajah Sementara (Hanya di Editor)
+      if (!isExporting && showFaceBox && detectedFace.found) {
+        ctx.save();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(detectedFace.x, detectedFace.y, detectedFace.width, detectedFace.height);
+        ctx.fillStyle = '#10b981';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('👤 Wajah Terdeteksi', detectedFace.x, Math.max(16, detectedFace.y - 6));
+        ctx.restore();
+      }
+
+      // 7. Tampilkan Kotak Potong Bebas (Interactive Crop Box)
+      if (!isExporting && cropMode.active) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, w, cropMode.y);
+        ctx.fillRect(0, cropMode.y + cropMode.h, w, h - (cropMode.y + cropMode.h));
+        ctx.fillRect(0, cropMode.y, cropMode.x, cropMode.h);
+        ctx.fillRect(cropMode.x + cropMode.w, cropMode.y, w - (cropMode.x + cropMode.w), cropMode.h);
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cropMode.x, cropMode.y, cropMode.w, cropMode.h);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cropMode.x + cropMode.w / 3, cropMode.y);
+        ctx.lineTo(cropMode.x + cropMode.w / 3, cropMode.y + cropMode.h);
+        ctx.moveTo(cropMode.x + (cropMode.w * 2) / 3, cropMode.y);
+        ctx.lineTo(cropMode.x + (cropMode.w * 2) / 3, cropMode.y + cropMode.h);
+        ctx.moveTo(cropMode.x, cropMode.y + cropMode.h / 3);
+        ctx.lineTo(cropMode.x + cropMode.w, cropMode.y + cropMode.h / 3);
+        ctx.moveTo(cropMode.x, cropMode.y + (cropMode.h * 2) / 3);
+        ctx.lineTo(cropMode.x + cropMode.w, cropMode.y + (cropMode.h * 2) / 3);
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(cropMode.x + cropMode.w, cropMode.y + cropMode.h, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     function drawPhotoFrame(ctx, w, h, type) {
       if (type === 'none') return;
       ctx.save();
@@ -1480,9 +1284,9 @@
       const src = srcData.data;
       const dst = dstData.data;
 
-      const cx = w / 2;
-      const cy = h * 0.42;
-      const radius = Math.min(w, h) * 0.45;
+      const cx = detectedFace.found ? detectedFace.cx : w / 2;
+      const cy = detectedFace.found ? detectedFace.cy : h * 0.42;
+      const radius = detectedFace.found ? Math.max(detectedFace.width, detectedFace.height) * 0.75 : Math.min(w, h) * 0.45;
 
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -1524,7 +1328,6 @@
           let g = src[srcIdx + 1];
           let b = src[srcIdx + 2];
           let a = src[srcIdx + 3];
-
           if (aging > 0 && a > 0) {
             const factor = aging / 100;
             const wrinkle = Math.sin(y * 0.45 + Math.sin(x * 0.08) * 3) * Math.cos(x * 0.25);
@@ -1565,6 +1368,7 @@
       state.frameType = 'none';
       overlays = [];
       selectedOverlayIndex = -1;
+      cancelInteractiveCrop();
 
       if (restoreBg && originalImg) {
         const maxDim = 900;
@@ -1593,6 +1397,7 @@
 
         bgHistory = [];
         updateUndoButton();
+        detectFaceAuto(false);
       }
       render();
     }
