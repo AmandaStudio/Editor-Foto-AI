@@ -976,6 +976,319 @@
 
       executeCrop(offsetX, offsetY, cropW, cropH);
     }
+       function addTextOverlay() {
+      if (!originalImg) {
+        alert('Silakan pilih foto terlebih dahulu!');
+        return;
+      }
+      const txt = document.getElementById('textInput').value.trim();
+      if (!txt) return;
+      const col = document.getElementById('textColor').value;
+
+      overlays.push({
+        type: 'text',
+        content: txt,
+        x: canvas.width / 2,
+        y: canvas.height * 0.85,
+        size: 42,
+        rotation: 0,
+        flipH: false,
+        color: col
+      });
+      selectedOverlayIndex = overlays.length - 1;
+      document.getElementById('textInput').value = '';
+      syncOverlaySliders();
+      render();
+    }
+
+    function syncOverlaySliders() {
+      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
+        const item = overlays[selectedOverlayIndex];
+        document.getElementById('itemSize').value = item.size;
+        document.getElementById('val-itemSize').innerText = item.size + 'px';
+        document.getElementById('itemRotate').value = item.rotation || 0;
+        document.getElementById('val-itemRotate').innerText = (item.rotation || 0) + '°';
+      }
+    }
+
+    function resizeSelectedOverlay(val) {
+      document.getElementById('val-itemSize').innerText = val + 'px';
+      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
+        overlays[selectedOverlayIndex].size = parseInt(val);
+        render();
+      }
+    }
+
+    function rotateSelectedOverlay(deg) {
+      document.getElementById('val-itemRotate').innerText = deg + '°';
+      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
+        overlays[selectedOverlayIndex].rotation = parseInt(deg);
+        render();
+      }
+    }
+
+    function flipSelectedOverlay() {
+      if (selectedOverlayIndex >= 0 && overlays[selectedOverlayIndex]) {
+        overlays[selectedOverlayIndex].flipH = !overlays[selectedOverlayIndex].flipH;
+        render();
+      }
+    }
+
+    function deleteSelectedOverlay() {
+      if (selectedOverlayIndex >= 0) {
+        overlays.splice(selectedOverlayIndex, 1);
+        selectedOverlayIndex = overlays.length - 1;
+        syncOverlaySliders();
+        render();
+      }
+    }
+
+    function clearAllOverlays() {
+      overlays = [];
+      selectedOverlayIndex = -1;
+      render();
+    }
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const clientX = (e.touches && e.touches.length > 0) ? e.touches[0].clientX : e.clientX;
+      const clientY = (e.touches && e.touches.length > 0) ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    }
+
+    function applyBrushStroke(fromPos, toPos) {
+      const brushRadius = parseInt(document.getElementById('brushSize').value) / 2;
+
+      if (state.bgToolMode === 'brush') {
+        workingCtx.save();
+        workingCtx.globalCompositeOperation = 'destination-out';
+        workingCtx.lineCap = 'round';
+        workingCtx.lineJoin = 'round';
+        workingCtx.lineWidth = brushRadius * 2;
+
+        workingCtx.beginPath();
+        workingCtx.moveTo(fromPos.x, fromPos.y);
+        workingCtx.lineTo(toPos.x, toPos.y);
+        workingCtx.stroke();
+        workingCtx.restore();
+      } else if (state.bgToolMode === 'restore') {
+        const dist = Math.hypot(toPos.x - fromPos.x, toPos.y - fromPos.y);
+        const steps = Math.max(1, Math.ceil(dist / (brushRadius * 0.25)));
+
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const cx = fromPos.x + (toPos.x - fromPos.x) * t;
+          const cy = fromPos.y + (toPos.y - fromPos.y) * t;
+
+          workingCtx.save();
+          workingCtx.beginPath();
+          workingCtx.arc(cx, cy, brushRadius, 0, Math.PI * 2);
+          workingCtx.clip();
+          workingCtx.drawImage(referenceCanvas, 0, 0);
+          workingCtx.restore();
+        }
+      }
+    }
+
+    function handlePointerDown(e) {
+      if (!originalImg) return;
+      const pos = getPointerPos(e);
+
+      // 1. Jika Mode Potong Bebas (Interactive Crop Box) aktif
+      if (cropMode.active) {
+        e.preventDefault();
+        const handleX = cropMode.x + cropMode.w;
+        const handleY = cropMode.y + cropMode.h;
+        if (Math.hypot(pos.x - handleX, pos.y - handleY) <= 35) {
+          cropMode.resizing = true;
+          cropMode.startX = pos.x;
+          cropMode.startY = pos.y;
+          return;
+        }
+        if (pos.x >= cropMode.x && pos.x <= handleX && pos.y >= cropMode.y && pos.y <= handleY) {
+          cropMode.dragging = true;
+          cropMode.startX = pos.x - cropMode.x;
+          cropMode.startY = pos.y - cropMode.y;
+          return;
+        }
+      }
+
+      // 2. Jika sedang di Tab BG dan mode Kuas Hapus atau Kuas Pulih aktif
+      if (activeTab === 'bg' && (state.bgToolMode === 'brush' || state.bgToolMode === 'restore')) {
+        e.preventDefault();
+        saveBgHistory();
+        isBrushingBg = true;
+        lastBrushPos = pos;
+        applyBrushStroke(pos, pos);
+        render();
+        return;
+      }
+
+      // 3. Cek apakah menyentuh stiker/teks
+      for (let i = overlays.length - 1; i >= 0; i--) {
+        const item = overlays[i];
+        const hitRadius = item.type === 'sticker' ? item.size * 0.65 : (item.content.length * item.size * 0.35);
+        if (Math.abs(pos.x - item.x) <= Math.max(40, hitRadius) && Math.abs(pos.y - item.y) <= item.size * 0.7) {
+          selectedOverlayIndex = i;
+          isDraggingOverlay = true;
+          dragOffsetX = pos.x - item.x;
+          dragOffsetY = pos.y - item.y;
+          syncOverlaySliders();
+          render();
+          return;
+        }
+      }
+
+      // 4. Jika di Tab BG dan mode Klik Warna (Magic) aktif
+      if (activeTab === 'bg' && state.bgToolMode === 'magic') {
+        const px = Math.floor(pos.x);
+        const py = Math.floor(pos.y);
+        if (px >= 0 && px < workingCanvas.width && py >= 0 && py < workingCanvas.height) {
+          const checkPixel = workingCtx.getImageData(px, py, 1, 1).data;
+          if (checkPixel[3] > 0) {
+            saveBgHistory();
+            floodFillTransparent(px, py);
+            render();
+          }
+        }
+      }
+    }
+
+    function handlePointerMove(e) {
+      if (cropMode.active && (cropMode.dragging || cropMode.resizing)) {
+        e.preventDefault();
+        const pos = getPointerPos(e);
+        if (cropMode.resizing) {
+          cropMode.w = Math.max(50, Math.min(canvas.width - cropMode.x, pos.x - cropMode.x));
+          cropMode.h = Math.max(50, Math.min(canvas.height - cropMode.y, pos.y - cropMode.y));
+        } else if (cropMode.dragging) {
+          cropMode.x = Math.max(0, Math.min(canvas.width - cropMode.w, pos.x - cropMode.startX));
+          cropMode.y = Math.max(0, Math.min(canvas.height - cropMode.h, pos.y - cropMode.startY));
+        }
+        render();
+        return;
+      }
+
+      if (isBrushingBg && lastBrushPos) {
+        e.preventDefault();
+        const pos = getPointerPos(e);
+        applyBrushStroke(lastBrushPos, pos);
+        lastBrushPos = pos;
+        render();
+        return;
+      }
+
+      if (!isDraggingOverlay || selectedOverlayIndex < 0) return;
+      e.preventDefault();
+      const pos = getPointerPos(e);
+      overlays[selectedOverlayIndex].x = pos.x - dragOffsetX;
+      overlays[selectedOverlayIndex].y = pos.y - dragOffsetY;
+      render();
+    }
+
+    function handlePointerUp() {
+      isDraggingOverlay = false;
+      isBrushingBg = false;
+      lastBrushPos = null;
+      cropMode.dragging = false;
+      cropMode.resizing = false;
+    }
+
+    canvas.addEventListener('mousedown', handlePointerDown);
+    canvas.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+
+    canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+    canvas.addEventListener('touchmove', handlePointerMove, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+    function applyBrightPreset(type) {
+      if (type === 'glowing') {
+        document.getElementById('brightness').value = 118;
+        document.getElementById('contrast').value = 105;
+        document.getElementById('saturate').value = 112;
+        document.getElementById('glow').value = 45;
+      } else if (type === 'hd') {
+        document.getElementById('brightness').value = 115;
+        document.getElementById('contrast').value = 122;
+        document.getElementById('saturate').value = 125;
+        document.getElementById('glow').value = 10;
+      }
+      render();
+    }
+
+    function setBgType(type) {
+      state.bgType = type;
+      render();
+    }
+
+    function setBgColor(color) {
+      state.bgType = 'color';
+      state.bgColor = color;
+      render();
+    }
+
+    function setBgGradient(gradName) {
+      state.bgType = 'gradient';
+      state.bgGradient = gradName;
+      render();
+    }
+
+    function autoRemoveBg() {
+      if (!originalImg) return;
+      saveBgHistory();
+      const w = workingCanvas.width;
+      const h = workingCanvas.height;
+
+      floodFillTransparent(0, 0);
+      floodFillTransparent(w - 1, 0);
+      floodFillTransparent(0, h - 1);
+      floodFillTransparent(w - 1, h - 1);
+      render();
+    }
+
+    function floodFillTransparent(startX, startY) {
+      const w = workingCanvas.width;
+      const h = workingCanvas.height;
+      const imgData = workingCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const tol = parseInt(document.getElementById('tolerance').value);
+
+      const startIdx = (startY * w + startX) * 4;
+      const targetR = data[startIdx];
+      const targetG = data[startIdx + 1];
+      const targetB = data[startIdx + 2];
+      if (data[startIdx + 3] === 0) return;
+
+      const visited = new Uint8Array(w * h);
+      const stack = [[startX, startY]];
+
+      while (stack.length > 0) {
+        const [cx, cy] = stack.pop();
+        const pos = cy * w + cx;
+        if (visited[pos]) continue;
+        visited[pos] = 1;
+
+        const idx = pos * 4;
+        const diff = Math.sqrt(
+          Math.pow(data[idx] - targetR, 2) +
+          Math.pow(data[idx + 1] - targetG, 2) +
+          Math.pow(data[idx + 2] - targetB, 2)
+        );
+
+        if (diff <= tol * 1.8) {
+          data[idx + 3] = 0;
+          if (cx > 0) stack.push([cx - 1, cy]);
+          if (cx < w - 1) stack.push([cx + 1, cy]);
+          if (cy > 0) stack.push([cx, cy - 1]);
+          if (cy < h - 1) stack.push([cx, cy + 1]);
+        }
+      }
+      workingCtx.putImageData(imgData, 0, 0);
+    }
     function setAgingPreset(val) {
       document.getElementById('aging').value = val;
       render();
